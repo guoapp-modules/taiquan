@@ -729,6 +729,17 @@ function request(op, params, extraHeaders) {
   throw lastError || new Error("泰圈接口不可用");
 }
 
+function qualityRank(value) {
+  const text = String(value || "").toUpperCase();
+  const match = text.match(/(\d{3,4})\s*P/);
+  if (match) return Number(match[1]);
+  if (text.indexOf("8K") >= 0) return 4320;
+  if (text.indexOf("4K") >= 0) return 2160;
+  if (text.indexOf("2K") >= 0) return 1440;
+  const digits = text.match(/\d{3,4}/);
+  return digits ? Number(digits[0]) : 0;
+}
+
 function playerCodeOf(video) {
   if (video && video.player && video.player.length && video.player[0].playerCode) {
     return String(video.player[0].playerCode);
@@ -927,7 +938,13 @@ module.exports = {
     const exchangeToken = qualityData.exchangeToken;
     if (!exchangeToken) throw new Error("泰圈取流令牌缺失");
     const qualitiesList = qualityData.qualities || [];
-    const quality = qualitiesList.length ? qualitiesList[0].quality : "720p";
+    let quality = "720p";
+    for (let i = 0; i < qualitiesList.length; i++) {
+      const item = qualitiesList[i];
+      if (!item || !item.quality) continue;
+      if (item.isDefault || i === 0) quality = item.quality;
+      if (item.isDefault) break;
+    }
 
     let signature = null;
     try {
@@ -991,6 +1008,7 @@ module.exports = {
       return {
         url: playlist.segments[0].url,
         playlist: text,
+        quality: qualityRank(exchangeData.quality || quality),
         durationMs: Math.round(Number(playlist.totalDuration || 0) * 1000),
       };
     }
@@ -1000,6 +1018,7 @@ module.exports = {
       return {
         url: rewritten.url,
         playlist: rewritten.playlist,
+        quality: qualityRank(exchangeData.quality || quality),
         durationMs: fetched.durationMs || 0,
       };
     }
